@@ -42,6 +42,7 @@ for (const name of [
   "ingestionProtocol",
   "ingestion",
   "ingestionReview",
+  "ingestionSubmission",
   "ingestionDocument",
   "profileStorage",
   "ingestionSave",
@@ -65,6 +66,7 @@ for (const name of [
 
 const profileDocument = await import(join(temp, "profileDocument.mjs"))
 const review = await import(join(temp, "ingestionReview.mjs"))
+const { toReviewSubmission } = await import(join(temp, "ingestionSubmission.mjs"))
 const ingestion = await import(join(temp, "ingestion.mjs"))
 const storageModule = await import(join(temp, "profileStorage.mjs"))
 const save = await import(join(temp, "ingestionSave.mjs"))
@@ -355,14 +357,15 @@ test("the 60-operation bound is per reconciliation response, not per extraction 
   assert.equal(save.validateSubmissionSave(sub, snapshot, plan), "")
 })
 
-test("a reconciliation response above 60 operations is rejected as capacity", () => {
-  const claims = []
-  const ids = []
-  for (let index = 0; index < 11; index++) {
-    const id = `run/0/c${index}`
-    ids.push(id)
-    claims.push(claim(id, { source: `i use c${index}` }))
-  }
+test("save rejects an over-budget reconciliation response spanning extraction batches", async (t) => {
+  const batches = [6, 5].map((count, index) => ({
+    index,
+    claimIds: Array.from(
+      { length: count },
+      (_, claimIndex) => `run/${index}/c${claimIndex}`,
+    ),
+  }))
+  const ids = batches.flatMap(({ claimIds }) => claimIds)
   const fields = [
     "skills",
     "tools",
@@ -371,24 +374,120 @@ test("a reconciliation response above 60 operations is rejected as capacity", ()
     "careerGoals",
     "desiredSalary",
   ]
-  const operations = []
-  for (const id of ids)
-    for (const field of fields)
-      operations.push(
-        operation(id, { target: field, field, value: `${field}-${id}` }),
-      )
-  // 11 claims x 6 fields = 66 operations in one response.
+  const operations = ids.flatMap((id) =>
+    fields.map((field) =>
+      operation(id, { target: field, field, value: `${field}-${id}` }),
+    ),
+  )
+  const claims = ids.map((id) =>
+    claim(id, {
+      source: fields.map((field) => `${field}-${id}`).join(" and "),
+      targets: fields,
+    }),
+  )
+  // Each extraction batch contributes fewer than 60 operations to the one
+  // reconciliation response, which contains 66 operations in total.
+  assert.deepEqual(
+    batches.map(({ claimIds }) =>
+      operations.filter(({ claimId }) => claimIds.includes(claimId)).length,
+    ),
+    [36, 30],
+  )
   assert.equal(operations.length, 66)
   const sub = submission({
-    batches: [{ index: 0, claimIds: ids }],
+    batches,
     focus: [{ index: 0, claimIds: ids }],
     claims,
     operations,
   })
   const snapshot = snapshotOf({ skills: "" })
-  let plan = planOf(sub, snapshot)
-  plan = review.selectReviewAdditions(plan)
-  assert.equal(save.validateSubmissionSave(sub, snapshot, plan), "capacity")
+  const input = claims.map(({ source }) => source).join("\n")
+  const plan = planOf(sub, snapshot)
+  const skill = plan.units.find(
+    ({ target, selectable }) => target === "skills" && selectable,
+  )
+  assert.ok(skill)
+  const selections = [
+    ["all operations selected", 66, review.selectReviewAdditions(plan)],
+    ["one operation selected", 1, toggle(plan, skill.id)],
+  ]
+
+  for (const [name, count, selection] of selections) {
+    await t.test(name, async () => {
+      assert.equal(review.selectedReviewOperations(selection).length, count)
+      const storage = fakeStorage(snapshot)
+      const before = storage.raw()
+      const outcome = await save.saveSubmissionSelect(
+        context(sub, snapshot, selection, input),
+        { storage, lock },
+      )
+
+      assert.deepEqual(storage.writes, [])
+      assert.equal(storage.raw(), before)
+      assert.deepEqual(outcome, {
+        status: "failed",
+        code: "capacity",
+        acknowledged: false,
+        candidate: null,
+      })
+    })
+  }
+})
+
+test("save rejects an extraction batch of 31 claims split across two reconciliation responses", async () => {
+  const claims = Array.from({ length: 31 }, (_, index) =>
+    claim(`run/0/c${index}`, { source: `I use tool${index}.`, targets: ["skills"] }),
+  )
+  const ids = claims.map(({ id }) => id)
+  const operations = ids.map((id, index) => operation(id, { value: `tool${index}` }))
+  const identity = submission()
+  const sub = toReviewSubmission({
+    ...identity,
+    plan: { planVersion: identity.planVersion },
+    batches: [{ index: 0, claims }],
+    context: { batches: [{ index: 0, claimIds: ids }] },
+    focus: [ids.slice(0, 16), ids.slice(16)].map((claimIds) => ({
+      focus: { claimIds },
+      operations: operations.filter(({ claimId }) => claimIds.includes(claimId)),
+      outcomes: [],
+    })),
+  })
+  const snapshot = snapshotOf()
+  const plan = review.selectReviewAdditions(planOf(sub, snapshot))
+  assert.equal(review.selectedReviewOperations(plan).length, 31)
+  const input = claims.map(({ source }) => source).join("\n")
+  const storage = fakeStorage(snapshot)
+  const outcome = await save.saveSubmissionSelect(
+    context(sub, snapshot, plan, input),
+    { storage, lock },
+  )
+
+  assert.deepEqual(storage.writes, [])
+  assert.equal(outcome.status, "failed")
+  assert.equal(outcome.code, "capacity")
+})
+
+test("focus membership is required for operation owners", () => {
+  const owner = claim("run/0/c0", { source: "I use Go.", targets: ["skills"] })
+  const unoperated = claim("run/0/c1", { source: "I use Rust.", targets: ["skills"] })
+  const sub = submission({
+    batches: [{ index: 0, claimIds: [owner.id, unoperated.id] }],
+    focus: [{ index: 0, claimIds: [owner.id] }],
+    claims: [owner, unoperated],
+    operations: [operation(owner.id, { value: "Go" })],
+    unresolvedClaimIds: [unoperated.id],
+  })
+  const snapshot = snapshotOf()
+  const plan = review.selectReviewAdditions(planOf(sub, snapshot))
+  assert.equal(save.validateSubmissionSave(sub, snapshot, plan), "")
+  assert.equal(
+    save.validateSubmissionSave(
+      { ...sub, focus: [{ index: 0, claimIds: [unoperated.id] }] },
+      snapshot,
+      plan,
+    ),
+    "manifest_incomplete",
+  )
 })
 
 test("the single-result validator still enforces the 30/60 caps; only the aggregate relaxes", () => {

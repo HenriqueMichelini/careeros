@@ -20,36 +20,6 @@ the launcher forwards cancellation and waits for terminal retention/shutdown. In
 build needs installed Node/npm and Go; ordinary Lab operation needs no remote asset,
 provider, analytics, font or production storage dependency. No live control is exposed.
 
-## Contract additions
-
-Authenticated `GET /lab/api/status` supplies bounded disk inventory, storage health,
-per-suite fixture availability, 29 versioned metric definitions and fixed asset/source
-hashes. Missing approved fixture assets are explained before planning. Go execution
-is inside the launcher; Node/browser process adapters remain a later slice.
-
-`GET /lab/api/runs/:id/view` returns metadata, metrics and stripped recursive case
-summaries. Original source, gold, actual and client-review artifacts are requested only
-when a case is opened through the existing case endpoint. The old full-detail route
-remains compatible. Server-side reads still validate bounded original snapshots;
-this UI laziness is not a claim of zero disk reads or a new storage format.
-
-Optional immutable manifest summary fields index workflow, language, fixture tags,
-operational outcomes, configured/returned model identifiers, configuration and exact
-version strings. History filters run before bounded pagination. Older manifests are
-not rewritten; unavailable metadata does not match a specified filter. Fixture tags
-are categories only where actually supplied. They are not certified failure labels.
-
-Confirmed `POST /lab/api/runs/:id/delete` requires the exact matching `confirmId`,
-plus the existing session/Origin/CSRF guards. Active/retaining runs cannot be deleted.
-A successful deletion also removes the terminal memory record; old admission tokens
-return gone instead of redispatching. There is no automatic deletion or retention.
-
-Native results add optional `startedAt` and monotonic `elapsedMs`. Terminal elapsed
-covers the sequential runner through final result preparation and excludes final
-terminal persistence. Historical absence remains unavailable. Comparison deltas now
-carry explicit language/workflow/kind instead of requiring inference from case IDs.
-No production handler, inference policy or canonical Profile writer was changed.
-
 ## User flow and evidence boundaries
 
 The composer filters workflow/language/fixture-tag category/split/case ID, then freezes

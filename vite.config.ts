@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
 react(),
       tailwindcss(),
+      excludeLabFromProduct(),
       figmaSiteConfiguration(loadSiteConfiguration()),
       figmaErrorOverlayReplay(),
       figmaReactRefreshBoundaryFallback(),
@@ -61,6 +62,23 @@ react(),
     },
   }
 })
+
+function excludeLabFromProduct(): Plugin {
+  const labDirectory = path.resolve(import.meta.dirname, 'lab')
+  return {
+    name: 'exclude-lab-from-product',
+    apply: 'build',
+    moduleParsed({ id }) {
+      const [file] = id.split(/[?#]/, 1)
+      if (!path.isAbsolute(file)) return
+
+      const relative = path.relative(labDirectory, file)
+      const outsideLab =
+        relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)
+      if (!outsideLab) this.error(`Product builds cannot import Evaluation Lab source: lab/${relative}`)
+    },
+  }
+}
 
 type FigmaSiteConfiguration = {
   title?: string
