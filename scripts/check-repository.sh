@@ -11,10 +11,8 @@ module=$(go list -m)
 lab_package="$module/internal/evaluationlab"
 dependencies=$(go list -deps ./netlify/functions/...)
 while IFS= read -r dependency; do
-  case "$dependency" in
-    "$lab_package"|"$lab_package"/*)
-      printf 'Deployed Go functions depend on the Evaluation Lab package %s\n' "$dependency" >&2
-      exit 1
-      ;;
-  esac
+  if [[ "$dependency" == "$lab_package" || "$dependency" == "$lab_package"/* ]]; then
+    printf 'Deployed Go functions depend on the Evaluation Lab package %s\n' "$dependency" >&2
+    exit 1
+  fi
 done <<< "$dependencies"
