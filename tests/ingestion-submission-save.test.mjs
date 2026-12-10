@@ -42,6 +42,7 @@ for (const name of [
   "ingestionProtocol",
   "ingestion",
   "ingestionReview",
+  "ingestionSubmission",
   "ingestionDocument",
   "profileStorage",
   "ingestionSave",
@@ -65,6 +66,7 @@ for (const name of [
 
 const profileDocument = await import(join(temp, "profileDocument.mjs"))
 const review = await import(join(temp, "ingestionReview.mjs"))
+const { toReviewSubmission } = await import(join(temp, "ingestionSubmission.mjs"))
 const ingestion = await import(join(temp, "ingestion.mjs"))
 const storageModule = await import(join(temp, "profileStorage.mjs"))
 const save = await import(join(temp, "ingestionSave.mjs"))
@@ -430,6 +432,62 @@ test("save rejects an over-budget reconciliation response spanning extraction ba
       })
     })
   }
+})
+
+test("save rejects an extraction batch of 31 claims split across two reconciliation responses", async () => {
+  const claims = Array.from({ length: 31 }, (_, index) =>
+    claim(`run/0/c${index}`, { source: `I use tool${index}.`, targets: ["skills"] }),
+  )
+  const ids = claims.map(({ id }) => id)
+  const operations = ids.map((id, index) => operation(id, { value: `tool${index}` }))
+  const identity = submission()
+  const sub = toReviewSubmission({
+    ...identity,
+    plan: { planVersion: identity.planVersion },
+    batches: [{ index: 0, claims }],
+    context: { batches: [{ index: 0, claimIds: ids }] },
+    focus: [ids.slice(0, 16), ids.slice(16)].map((claimIds) => ({
+      focus: { claimIds },
+      operations: operations.filter(({ claimId }) => claimIds.includes(claimId)),
+      outcomes: [],
+    })),
+  })
+  const snapshot = snapshotOf()
+  const plan = review.selectReviewAdditions(planOf(sub, snapshot))
+  assert.equal(review.selectedReviewOperations(plan).length, 31)
+  const input = claims.map(({ source }) => source).join("\n")
+  const storage = fakeStorage(snapshot)
+  const outcome = await save.saveSubmissionSelect(
+    context(sub, snapshot, plan, input),
+    { storage, lock },
+  )
+
+  assert.deepEqual(storage.writes, [])
+  assert.equal(outcome.status, "failed")
+  assert.equal(outcome.code, "capacity")
+})
+
+test("focus membership is required for operation owners", () => {
+  const owner = claim("run/0/c0", { source: "I use Go.", targets: ["skills"] })
+  const unoperated = claim("run/0/c1", { source: "I use Rust.", targets: ["skills"] })
+  const sub = submission({
+    batches: [{ index: 0, claimIds: [owner.id, unoperated.id] }],
+    focus: [{ index: 0, claimIds: [owner.id] }],
+    claims: [owner, unoperated],
+    operations: [operation(owner.id, { value: "Go" })],
+    unresolvedClaimIds: [unoperated.id],
+  })
+  const snapshot = snapshotOf()
+  const plan = review.selectReviewAdditions(planOf(sub, snapshot))
+  assert.equal(save.validateSubmissionSave(sub, snapshot, plan), "")
+  assert.equal(
+    save.validateSubmissionSave(
+      { ...sub, focus: [{ index: 0, claimIds: [unoperated.id] }] },
+      snapshot,
+      plan,
+    ),
+    "manifest_incomplete",
+  )
 })
 
 test("the single-result validator still enforces the 30/60 caps; only the aggregate relaxes", () => {
