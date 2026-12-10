@@ -2,7 +2,7 @@
 
 Status: Approved by the user; published and verified on 2026-10-07.
 
-Source: [agreed behavior](input-validation.md) and the design interview. Domain terms follow [CONTEXT.md](../CONTEXT.md).
+Source: [agreed behavior](input-validation.md) and the design interview. Domain terms follow [design glossary](https://github.com/HenriqueMichelini/careeros/blob/bafe318bfd638ef758a1fc1f6d324eebc71c6e08/CONTEXT.md).
 
 ## Publication target
 

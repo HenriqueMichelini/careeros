@@ -26,6 +26,6 @@ To aggregate the controlled command's saved attempts again:
 python3 -c 'import json; json.dump(json.load(open("/tmp/ai-controlled.json"))["attempts"], open("/tmp/attempts.json", "w"))'
 ```
 
-Use one comparable workflow and configuration when interpreting cost. Caller-supplied dated prices estimate charges; actual charges require billing evidence. Record acceptance only from explicit acceptance evidence.
+Use one comparable workflow and configuration when interpreting cost. Use dated prices for estimates and billing evidence for actual charges. Record acceptance only from explicit acceptance evidence.
 
 The saved `ai-diagnostics.controlled.v1.json` records 34 controlled fixture workflows and 80 simulated provider requests. All 34 returned completed workflow results. Usage, actual cost, acceptance and live quality are unavailable; this is a routing/reporting baseline, not a provider-quality or billing measurement. Timing values are local samples and vary between runs.

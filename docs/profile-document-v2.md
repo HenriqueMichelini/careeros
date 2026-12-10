@@ -2,7 +2,7 @@
 
 The canonical Profile is the editable authority in the browser-local workflow. The original legacy key is a recovery snapshot that preserves the exact old bytes.
 
-Migration preserves original strings as whole blocks, including uncertain descriptions and approximate dates. Use explicit canonical edits to record meaning or correct ownership. Imported wording and code-level aliases cannot establish proficiency, time, period or other unrecorded facts. Preserve known uncertainty and original wording instead of assigning inferred qualifications. Origins trace where wording came from. Approval records a person's decision. Support links approved evidence to facts. Independent verification requires its own evidence.
+Migration preserves original strings as whole blocks, including uncertain descriptions and approximate dates. Use explicit canonical edits to record meaning or correct ownership. Treat unrecorded proficiency, timing, periods and other details as unknown. Preserve known uncertainty and original wording. Origins trace where wording came from. Approval records a person's decision. Support links approved evidence to facts. Independent verification requires its own evidence.
 
 A person should be able to inspect retained excerpts after revisions invalidate their support. Correction and removal should preserve historical context without silently reassigning evidence. Conflicting browser edits require deliberate recovery and renewed application. Download recoverable material before reloading an invalid or unavailable storage state. Preserve old bytes while resolving corruption.
 
